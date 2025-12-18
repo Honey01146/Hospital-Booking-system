@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Online Hospital — Doctor Appointment Booking</title>
+  <meta name="description" content="Simple demo of an online hospital doctor appointment booking single-file website." />
+  <style>
+    /* ---------- Reset & base ---------- */
+    :root{
+      --bg:#f6f8fb; --card:#ffffff; --accent:#0b78e3; --muted:#6b7280; --success:#059669; --danger:#ef4444;
+      --maxwidth:1100px;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#eef4ff);color:#0f1724}
+    .container{max-width:var(--maxwidth);margin:28px auto;padding:20px}
+
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    header h1{font-size:1.25rem;margin:0}
+    header p{margin:0;color:var(--muted)}
+
+    /* ---------- Layout ---------- */
+    .grid{display:grid;grid-template-columns:1fr 340px;gap:20px;margin-top:18px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr} .right-col{order:-1}}
+
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(11,120,227,0.06)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    input[type=search],select,input[type=date],input[type=time]{padding:10px;border-radius:8px;border:1px solid #e6eef8;min-width:140px}
+    button{background:var(--accent);color:#fff;padding:10px 12px;border-radius:8px;border:0;cursor:pointer}
+    button.secondary{background:transparent;color:var(--accent);border:1px solid rgba(11,120,227,0.12)}
+
+    /* doctor list */
+    .doctor-list{display:grid;gap:12px}
+    .doctor{display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px;border:1px solid #eef4ff}
+    .avatar{width:64px;height:64px;border-radius:12px;background:linear-gradient(180deg,#e6f0ff,#fff);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent)}
+    .meta{flex:1}
+    .meta h3{margin:0;font-size:1rem}
+    .meta p{margin:4px 0 0;color:var(--muted);font-size:0.9rem}
+    .tags{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+    .tag{background:#f1f5f9;padding:6px 8px;border-radius:999px;font-size:0.8rem;color:#475569}
+
+    /* right column */
+    .right-col .card{position:sticky;top:20px}
+    .appt-form label{display:block;font-weight:600;margin:8px 0 6px}
+    .appt-form input,.appt-form select,.appt-form textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eef8}
+    .appt-form .small{font-size:0.85rem;color:var(--muted)}
+    .appt-actions{display:flex;gap:8px;margin-top:12px}
+
+    /* appointment list */
+    .appointments{margin-top:14px}
+    .appoint{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;border:1px solid #f1f5f9;margin-bottom:8px}
+    .appoint .left{display:flex;gap:10px;align-items:center}
+    .status{font-weight:600;padding:6px 8px;border-radius:6px}
+    .status.pending{background:#fff7ed;color:#92400e}
+    .status.confirm{background:#ecfdf5;color:#065f46}
+    .small-muted{font-size:0.85rem;color:var(--muted)}
+
+    footer{margin-top:28px;text-align:center;color:var(--muted);font-size:0.9rem}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center;z-index:60}
+    .modal{width:480px;max-width:96%;background:var(--card);border-radius:12px;padding:18px}
+
+    /* tiny helpers */
+    .flex{display:flex;gap:10px;align-items:center}
+    .muted{color:var(--muted)}
+
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Online Hospital</h1>
+        <p class="muted">Book appointments with doctors — demo app (no backend)</p>
+      </div>
+      <div class="flex">
+        <button id="show-appointments">View My Bookings</button>
+        <button class="secondary" id="clear-storage">Reset Demo</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- left: doctors / search -->
+      <section>
+        <div class="card">
+          <div class="controls" role="region" aria-label="search and filters">
+            <input id="search" type="search" placeholder="Search doctor or specialty" aria-label="Search doctors" />
+            <select id="specialty">
+              <option value="">All specialties</option>
+            </select>
+            <select id="city">
+              <option value="">All cities</option>
+            </select>
+            <button id="reset-filters" class="secondary">Reset</button>
+          </div>
+
+          <div id="doctor-list" class="doctor-list" aria-live="polite"></div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <h3>How it works</h3>
+          <ol>
+            <li>Search doctors using name, specialty or city.</li>
+            <li>Click <strong>Book</strong> to choose date/time and enter contact details.</li>
+            <li>Your booking is stored locally (demo). For production wire to your backend API.</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- right: booking form / upcoming -->
+      <aside class="right-col">
+        <div class="card appt-form">
+          <h3>Quick Book</h3>
+          <p class="small muted">Select a doctor from the left to pre-fill.</p>
+          <form id="booking-form">
+            <label for="doc-select">Doctor</label>
+            <select id="doc-select" required aria-required="true"></select>
+
+            <label for="patient-name">Patient name</label>
+            <input id="patient-name" type="text" placeholder="Full name" required />
+
+            <label for="phone">Phone</label>
+            <input id="phone" type="tel" placeholder="+91 12345 67890" required />
+
+            <label for="date">Date</label>
+            <input id="date" type="date" required />
+
+            <label for="time">Time</label>
+            <input id="time" type="time" required />
+
+            <label for="note">Reason (optional)</label>
+            <textarea id="note" rows="2" placeholder="Short note"></textarea>
+
+            <div class="appt-actions">
+              <button type="submit">Confirm Booking</button>
+              <button type="button" class="secondary" id="prefill-now">Pick next available</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card appointments">
+          <h3>Upcoming Appointments</h3>
+          <div id="appointments-list" aria-live="polite"></div>
+          <p id="no-appointments" class="muted small" style="margin-top:8px">No appointments yet.</p>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <small>Demo site • Local-only storage • For production connect to an API and add authentication.</small>
+    </footer>
+  </div>
+
+  <!-- Modal template -->
+  <template id="modal-tpl">
+    <div class="modal-backdrop">
+      <div class="modal" role="dialog" aria-modal="true">
+        <h3 id="modal-title"></h3>
+        <div id="modal-body"></div>
+        <div style="margin-top:12px;text-align:right">
+          <button id="modal-close" class="secondary">Close</button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    // Demo data: list of doctors (would come from server in real app)
+    const DOCTORS = [
+      {id: 'd1', name:'Dr. Anjali Sharma', specialty:'General Physician', city:'New Delhi', fee:400, about:'15 yrs experience in primary care'},
+      {id: 'd2', name:'Dr. Ravi Kapoor', specialty:'Cardiologist', city:'Gurgaon', fee:1200, about:'Interventional cardiology'},
+      {id: 'd3', name:'Dr. Meera Iyer', specialty:'Pediatrics', city:'Mumbai', fee:600, about:'Child health and immunization'},
+      {id: 'd4', name:'Dr. Suresh Patel', specialty:'Orthopedics', city:'Ahmedabad', fee:900, about:'Joint replacement specialist'},
+      {id: 'd5', name:'Dr. Ayesha Khan', specialty:'Dermatology', city:'Bengaluru', fee:700, about:'Skin and hair disorders'}
+    ];
+
+    // Keys used in localStorage
+    const STORAGE_KEY = 'oh_demo_appointments_v1';
+
+    // Query selectors
+    const doctorListEl = document.getElementById('doctor-list');
+    const specialtyEl = document.getElementById('specialty');
+    const cityEl = document.getElementById('city');
+    const searchEl = document.getElementById('search');
+    const resetFiltersBtn = document.getElementById('reset-filters');
+    const docSelect = document.getElementById('doc-select');
+    const bookingForm = document.getElementById('booking-form');
+    const appointmentsList = document.getElementById('appointments-list');
+    const noAppointments = document.getElementById('no-appointments');
+    const showAppointmentsBtn = document.getElementById('show-appointments');
+    const clearStorageBtn = document.getElementById('clear-storage');
+    const prefillNowBtn = document.getElementById('prefill-now');
+
+    // init
+    function init(){
+      populateFilters();
+      renderDoctorList(DOCTORS);
+      populateDocSelect();
+      renderAppointments();
+      attachEvents();
+    }
+
+    function populateFilters(){
+      const specialties = Array.from(new Set(DOCTORS.map(d=>d.specialty))).sort();
+      const cities = Array.from(new Set(DOCTORS.map(d=>d.city))).sort();
+      specialties.forEach(s=>{ const o=document.createElement('option'); o.value=s; o.textContent=s; specialtyEl.appendChild(o) });
+      cities.forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; cityEl.appendChild(o) });
+    }
+
+    function renderDoctorList(list){
+      doctorListEl.innerHTML='';
+      if(list.length===0){ doctorListEl.innerHTML='<p class="muted">No doctors found.</p>'; return }
+      list.forEach(doc=>{
+        const el = document.createElement('div'); el.className='doctor';
+        el.innerHTML = `
+          <div class="avatar" aria-hidden> ${doc.name.split(' ').slice(0,2).map(n=>n[0]).join('')} </div>
+          <div class="meta">
+            <h3>${doc.name}</h3>
+            <p class="small-muted">${doc.specialty} • ${doc.city} • ₹${doc.fee}</p>
+            <div class="tags"><span class="tag">${doc.about}</span></div>
+          </div>
+          <div>
+            <button class="book-btn" data-id="${doc.id}">Book</button>
+          </div>
+        `;
+        doctorListEl.appendChild(el);
+      })
+    }
+
+    function populateDocSelect(){
+      docSelect.innerHTML = '<option value="">Select a doctor</option>';
+      DOCTORS.forEach(d=>{
+        const o = document.createElement('option'); o.value=d.id; o.textContent = `${d.name} — ${d.specialty} (${d.city})`; docSelect.appendChild(o)
+      })
+    }
+
+    // Filtering
+    function applyFilters(){
+      const q = searchEl.value.trim().toLowerCase();
+      const s = specialtyEl.value; const c = cityEl.value;
+      const filtered = DOCTORS.filter(d=>{
+        if(s && d.specialty!==s) return false;
+        if(c && d.city!==c) return false;
+        if(q){
+          return d.name.toLowerCase().includes(q) || d.specialty.toLowerCase().includes(q) || d.city.toLowerCase().includes(q);
+        }
+        return true;
+      })
+      renderDoctorList(filtered);
+    }
+
+    // Book button from doctor card -> pre-fill select and focus name
+    function openQuickForDoctor(id){
+      docSelect.value = id;
+      document.getElementById('patient-name').focus();
+      // scroll to form on small screens
+      docSelect.scrollIntoView({behavior:'smooth',block:'center'});
+    }
+
+    // Appointments storage functions
+    function readAppointments(){
+      try{const raw = localStorage.getItem(STORAGE_KEY); return raw?JSON.parse(raw):[]}catch(e){return []}
+    }
+    function saveAppointments(list){ localStorage.setItem(STORAGE_KEY, JSON.stringify(list)) }
+
+    function renderAppointments(){
+      const items = readAppointments().sort((a,b)=> new Date(a.date+'T'+a.time) - new Date(b.date+'T'+b.time));
+      appointmentsList.innerHTML='';
+      if(items.length===0){ noAppointments.style.display='block'; return }
+      noAppointments.style.display='none';
+      items.forEach(ap=>{
+        const doc = DOCTORS.find(d=>d.id===ap.doctorId) || {name:'Unknown'};
+        const wrap = document.createElement('div'); wrap.className='appoint';
+        wrap.innerHTML = `
+          <div class="left">
+            <div style="width:48px;height:48px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${doc.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</div>
+            <div>
+              <div style="font-weight:700">${ap.patientName}</div>
+              <div class="small-muted">${doc.name} • ${ap.date} ${ap.time}</div>
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div class="status ${ap.status}">${ap.status==='confirm'?'Confirmed':'Pending'}</div>
+            <div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end">
+              <button class="secondary view-btn" data-id="${ap.id}">View</button>
+              <button class="danger cancel-btn" data-id="${ap.id}">Cancel</button>
+            </div>
+          </div>
+        `;
+        // style cancel button
+        wrap.querySelector('.danger')?.style?.setProperty('background','transparent');
+        wrap.querySelector('.danger')?.style?.setProperty('color','var(--danger)');
+        wrap.querySelector('.danger')?.style?.setProperty('border','1px solid rgba(239,68,68,0.08)');
+
+        appointmentsList.appendChild(wrap);
+      })
+    }
+
+    // Utility: generate uuid-ish id
+    function uid(prefix='id'){
+      return prefix+Math.random().toString(36).slice(2,9);
+    }
+
+    // Form submit: create appointment and save
+    bookingForm.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const doctorId = docSelect.value;
+      const patientName = document.getElementById('patient-name').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const date = document.getElementById('date').value;
+      const time = document.getElementById('time').value;
+      const note = document.getElementById('note').value.trim();
+
+      // Basic validation
+      if(!doctorId){ return showModal('Missing doctor','Please select a doctor to continue.') }
+      if(!patientName || !phone || !date || !time){ return showModal('Missing info','Please fill all required fields.') }
+      // prevent booking in the past
+      const dt = new Date(date + 'T' + time);
+      if(dt < new Date()){ return showModal('Invalid date','Cannot book in the past. Choose a future date/time.') }
+
+      const appt = { id: uid('appt_'), doctorId, patientName, phone, date, time, note, status:'pending', createdAt: new Date().toISOString() };
+      const list = readAppointments(); list.push(appt); saveAppointments(list);
+      renderAppointments();
+      bookingForm.reset();
+      docSelect.value='';
+      showModal('Booking requested',`Your appointment is saved locally. Appointment ID: <strong>${appt.id}</strong>`);
+    })
+
+    // Click handlers delegated
+    function attachEvents(){
+      doctorListEl.addEventListener('click', (e)=>{
+        const btn = e.target.closest('.book-btn'); if(!btn) return; openQuickForDoctor(btn.dataset.id);
+      })
+
+      document.addEventListener('click', (e)=>{
+        const view = e.target.closest('.view-btn'); if(view){ openApptView(view.dataset.id); }
+        const cancel = e.target.closest('.cancel-btn'); if(cancel){ cancelAppointment(cancel.dataset.id); }
+      })
+
+      searchEl.addEventListener('input', debounce(applyFilters,250));
+      specialtyEl.addEventListener('change', applyFilters);
+      cityEl.addEventListener('change', applyFilters);
+      resetFiltersBtn.addEventListener('click', ()=>{ searchEl.value=''; specialtyEl.value=''; cityEl.value=''; applyFilters(); })
+
+      showAppointmentsBtn.addEventListener('click', ()=>{ document.querySelector('html,body').scrollTop = 0; renderAppointments(); showModal('My Bookings', document.getElementById('appointments-list').outerHTML, true); })
+
+      clearStorageBtn.addEventListener('click', ()=>{ if(confirm('Reset demo data and clear bookings?')){ localStorage.removeItem(STORAGE_KEY); renderAppointments(); showModal('Demo reset','Local storage cleared.'); } })
+
+      prefillNowBtn.addEventListener('click', ()=>{ // simple: pick next available tomorrow 10:00
+        const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+        const yyyy = tomorrow.getFullYear(); const mm = String(tomorrow.getMonth()+1).padStart(2,'0'); const dd = String(tomorrow.getDate()).padStart(2,'0');
+        document.getElementById('date').value = `${yyyy}-${mm}-${dd}`; document.getElementById('time').value = '10:00';
+      })
+
+      // modal close from dynamic content
+      document.body.addEventListener('click', (e)=>{
+        if(e.target.id==='modal-close' || e.target.classList.contains('modal-backdrop')){ closeModal(); }
+      })
+
+    }
+
+    function cancelAppointment(id){
+      if(!confirm('Cancel this appointment?')) return;
+      let list = readAppointments();
+      list = list.filter(a=>a.id!==id);
+      saveAppointments(list);
+      renderAppointments();
+      showModal('Cancelled','Appointment has been cancelled.');
+    }
+
+    // Open appointment view in modal
+    function openApptView(id){
+      const ap = readAppointments().find(a=>a.id===id);
+      if(!ap) return showModal('Not found','Appointment not found.');
+      const doc = DOCTORS.find(d=>d.id===ap.doctorId) || {};
+      const html = `
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:12px;align-items:start">
+          <div>
+            <h4 style="margin:0">${ap.patientName}</h4>
+            <p class="small-muted">${doc.name} — ${doc.specialty}</p>
+            <p class="small-muted">Phone: ${ap.phone}</p>
+            <p style="margin-top:8px">Date & time: <strong>${ap.date} ${ap.time}</strong></p>
+            ${ap.note?`<p>Note: ${escapeHtml(ap.note)}</p>`:''}
+          </div>
+          <div style="text-align:right">
+            <div class="tag">Fee: ₹${doc.fee||'—'}</div>
+            <div style="margin-top:10px">Status: <span class="status ${ap.status}">${ap.status}</span></div>
+          </div>
+        </div>
+      `;
+      showModal('Appointment details', html);
+    }
+
+    // Simple modal system
+    function showModal(title, bodyHtml, allowHtml=false){
+      closeModal();
+      const tpl = document.getElementById('modal-tpl'); const clone = tpl.content.cloneNode(true);
+      clone.querySelector('#modal-title').textContent = title;
+      const modalBody = clone.querySelector('#modal-body');
+      if(allowHtml){ modalBody.innerHTML = bodyHtml } else { modalBody.innerHTML = bodyHtml }
+      document.body.appendChild(clone);
+    }
+    function closeModal(){ const b = document.querySelector('.modal-backdrop'); if(b) b.remove(); }
+
+    // Misc utils
+    function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+    function debounce(fn,wait){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),wait) } }
+
+    // Inject doctor list on load
+    init();
+
+  </script>
+</body>
+</html>
